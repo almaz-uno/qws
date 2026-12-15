@@ -1,0 +1,21 @@
+= 040 — Keep thumbnails of obscured windows
+:status: draft
+:issue: 117
+
+== Behavior
+
+Without a redirected pixmap the background snapshotter falls back to a direct
+window read. X11 does not guarantee the contents of obscured pixels. Keep the
+last thumbnail, or the placeholder if none exists, instead of replacing it
+with such a read. Do not reject an image because it is black. An unobscured
+window becomes eligible for a new snapshot when a cover goes away.
+
+Visibility notifications describe transitions. At cold start check the
+stack of mapped output windows at each ancestor, using bounding rectangles
+conservatively. Buffered capture and the live renderer are unchanged.
+
+== Acceptance
+
+On an isolated X server without a compositor, cover a brightly coloured
+window before or after tracking starts. Do not publish a direct read of the
+covered window. Uncover it and repaint first red, then black: publish both.
