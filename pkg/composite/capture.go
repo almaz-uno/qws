@@ -88,6 +88,12 @@ func NewCapturer(conn *xgb.Conn, root xproto.Window, scalingAlgorithm string) (*
 // CaptureWindow captures a thumbnail of the specified window.
 // Returns nil if the window cannot be captured (e.g., not redirected by compositor).
 func (c *Capturer) CaptureWindow(window xproto.Window, maxWidth, maxHeight int) (image.Image, error) {
+	return c.CaptureWindowIfClear(window, maxWidth, maxHeight, nil)
+}
+
+// CaptureWindowIfClear consults clear only before direct window reads.
+// A redirected pixmap is safe to read even under a cover.
+func (c *Capturer) CaptureWindowIfClear(window xproto.Window, maxWidth, maxHeight int, clear func() bool) (image.Image, error) {
 	// Skip root window or invalid windows
 	if window == 0 || window == c.root {
 		return nil, fmt.Errorf("cannot capture root or invalid window")
@@ -179,6 +185,8 @@ func (c *Capturer) CaptureWindow(window xproto.Window, maxWidth, maxHeight int) 
 		log.Debug().Err(err).Uint32("window", uint32(window)).Msg("XComposite unavailable")
 	}
 
+	pixmapStrategies := len(strategies)
+
 	// Strategy 2: Direct window capture with XSHM
 	if c.shmAvailable {
 		strategies = append(strategies, struct {
@@ -213,7 +221,10 @@ func (c *Capturer) CaptureWindow(window xproto.Window, maxWidth, maxHeight int) 
 
 	// Execute strategy chain
 	var result *captureResult
-	for _, strategy := range strategies {
+	for i, strategy := range strategies {
+		if i == pixmapStrategies && clear != nil && !clear() {
+			return nil, fmt.Errorf("direct capture of obscured window skipped")
+		}
 		res, err := strategy.fn()
 		if err != nil {
 			log.Debug().Err(err).Str("strategy", strategy.name).Msg("Capture strategy failed")
