@@ -22,6 +22,13 @@ they need glibc 2.36 or newer and the OpenGL and X11 libraries.
 * The border of a thumbnail is 2 px on every card; the smaller cards had
   thicker ones.
 
+=== 1.10.1 — 2026-12-15
+
+* When direct X11 capture cannot see an obscured window, keep its previous
+  thumbnail instead of caching a black image. With no previous snapshot,
+  show the placeholder until the window is unobscured. This does not filter
+  legitimately black windows (link:specs/040-obscured-thumbnails/spec.adoc[specification 040]).
+
 == 1.9.0 — 2026-11-01
 
 *The cards of the carousel* (link:specs/038-carousel-cards/spec.adoc[specification

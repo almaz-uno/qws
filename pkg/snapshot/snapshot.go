@@ -101,11 +101,12 @@ type Snapshotter struct {
 
 // window is what the snapshotter knows of a client window
 type window struct {
-	id       xproto.Window
-	frame    xproto.Window // its parent, when not the root
-	visual   xproto.Visualid
-	damage   damage.Damage
-	schedule schedule
+	visibilityKnown, covered bool
+	id                       xproto.Window
+	frame                    xproto.Window // its parent, when not the root
+	visual                   xproto.Visualid
+	damage                   damage.Damage
+	schedule                 schedule
 
 	// Mapped, the window and its frame: viewable, as far as the events tell,
 	// without asking the X server at each capture
@@ -495,6 +496,15 @@ func (s *Snapshotter) handle(ev xgb.Event) {
 			w.schedule.change(now)
 			w.liveDue.change(now)
 		}
+	case xproto.VisibilityNotifyEvent:
+		if w := s.windows[e.Window]; w != nil {
+			old := w.covered
+			w.visibilityKnown, w.covered = true, e.State != xproto.VisibilityUnobscured
+			if old && !w.covered {
+				w.schedule.change(now)
+				w.schedule.lastShot = time.Time{}
+			}
+		}
 	case xproto.MapNotifyEvent:
 		s.setMapped(e.Window, true)
 		s.restructured(e.Window, now)
@@ -612,7 +622,7 @@ func (s *Snapshotter) reconcile() {
 // its damage; it is captured once it settles
 func (s *Snapshotter) follow(id xproto.Window, now time.Time) {
 	if err := xproto.ChangeWindowAttributesChecked(s.conn, id, xproto.CwEventMask,
-		[]uint32{xproto.EventMaskStructureNotify}).Check(); err != nil {
+		[]uint32{xproto.EventMaskStructureNotify | xproto.EventMaskVisibilityChange}).Check(); err != nil {
 		return // gone already
 	}
 	w := &window{id: id, stale: true}
@@ -730,7 +740,12 @@ func (s *Snapshotter) capture(w *window, cause string) {
 		log.Debug().Err(err).Uint32("window", uint32(w.id)).Str("path", path).Msg("Snapshot failed, taken on the CPU")
 		path = "cpu"
 		var cimg image.Image
-		if cimg, err = s.cpu.CaptureWindow(w.id, maxSide, maxSide); err == nil {
+		if cimg, err = s.cpu.CaptureWindowIfClear(w.id, maxSide, maxSide, func() bool {
+			if !w.visibilityKnown {
+				w.covered = !s.initiallyClear(w.id)
+			}
+			return !w.covered
+		}); err == nil {
 			s.store(w, cimg)
 		}
 	} else {

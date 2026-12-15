@@ -1,5 +1,5 @@
 = 040 — Keep thumbnails of obscured windows
-:status: draft
+:status: implemented
 :issue: 117
 
 == Behavior
@@ -19,3 +19,13 @@ conservatively. Buffered capture and the live renderer are unchanged.
 On an isolated X server without a compositor, cover a brightly coloured
 window before or after tracking starts. Do not publish a direct read of the
 covered window. Uncover it and repaint first red, then black: publish both.
+
+== Results
+
+The release candidate passed both starts on ws3 in isolated Xvnc without a
+compositor. For a visible start, three CPU snapshots were published: yellow,
+red after uncover, then genuine black. Covering the yellow window did not
+publish. For a covered start, only the red and black snapshots were published.
+On the real desktop the prototype showed a captured visible window and
+placeholders at cold start. The full uncover/cover cycle was not repeated
+there with the release candidate because the screen saver was active.
